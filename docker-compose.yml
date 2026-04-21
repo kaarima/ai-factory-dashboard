@@ -1,0 +1,20 @@
+services:
+  n8n:
+    image: n8nio/n8n
+    ports:
+      - "5678:5678"
+    networks:
+      - factory-net
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5000:5000"
+    networks:
+      - factory-net
+
+networks:
+  factory-net:
+    driver: bridge

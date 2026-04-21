@@ -1,0 +1,230 @@
+{
+  "name": "My workflow 2",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 5
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "id": "46a7cefd-209e-46a5-8cd9-fae04b0885c7",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Data Cleaning & Validation Node\n// Filters out bad data and normalizes values\n\n// Get the data from previous node\nconst rawData = $input.first().json;\n\n// Create a clean copy\nlet cleanedData = { ...rawData };\n\n// Validate and clean each field\nif (cleanedData.temperature === undefined || cleanedData.temperature === null) {\n    cleanedData.temperature = 75;\n}\n\nif (cleanedData.vibration === undefined || cleanedData.vibration === null) {\n    cleanedData.vibration = 0.25;\n}\n\nif (cleanedData.speed === undefined || cleanedData.speed === null) {\n    cleanedData.speed = 1200;\n}\n\nif (cleanedData.cycleTime === undefined || cleanedData.cycleTime === null) {\n    cleanedData.cycleTime = 3.0;\n}\n\nif (cleanedData.defectRate === undefined || cleanedData.defectRate === null) {\n    cleanedData.defectRate = 0.02;\n}\n\n// Clamp values to realistic ranges (prevent extreme outliers)\ncleanedData.temperature = Math.min(130, Math.max(20, cleanedData.temperature));\ncleanedData.vibration = Math.min(1.5, Math.max(0, cleanedData.vibration));\ncleanedData.speed = Math.min(2500, Math.max(0, cleanedData.speed));\ncleanedData.cycleTime = Math.min(10, Math.max(0.5, cleanedData.cycleTime));\ncleanedData.defectRate = Math.min(0.25, Math.max(0, cleanedData.defectRate));\n\n// Calculate data quality score (0-100)\nlet dataQuality = 100;\n\nif (cleanedData.isAnomaly) dataQuality -= 20;\nif (cleanedData.temperature > 90) dataQuality -= 15;\nif (cleanedData.vibration > 0.6) dataQuality -= 15;\nif (cleanedData.defectRate > 0.06) dataQuality -= 15;\nif (cleanedData.speed < 900 || cleanedData.speed > 1500) dataQuality -= 15;\n\ncleanedData.dataQuality = Math.max(0, dataQuality);\ncleanedData.processedAt = new Date().toISOString();\n\n// Add a warning flag if quality is poor\ncleanedData.qualityWarning = cleanedData.dataQuality < 60 ? \"POOR_DATA_QUALITY\" : \"GOOD\";\n\nreturn [{ json: cleanedData }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [416, 0],
+      "id": "60249ff4-dec4-4428-a49d-0f7aed41daaf",
+      "name": "clean data"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simple sensor simulator\nconst data = {\n    timestamp: new Date().toISOString(),\n    temperature: 75 + Math.random() * 20,\n    vibration: 0.2 + Math.random() * 0.5,\n    speed: 1100 + Math.random() * 300,\n    cycleTime: 3 + Math.random() * 0.8,\n    defectRate: 0.02 + Math.random() * 0.04,\n    machineId: \"CNC-1001\"\n};\n\n// Add anomaly flag\ndata.isAnomaly = data.temperature > 90 || \n                 data.vibration > 0.7 || \n                 data.speed < 900 || \n                 data.speed > 1500 ||\n                 data.defectRate > 0.07;\n\nreturn [{ json: data }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [208, 0],
+      "id": "1f86f7ad-b0ef-49ad-874a-e8a133ddeeb1",
+      "name": "sensors"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Anomaly Detection Node - Statistical Analysis\n// This is the core AI component of your system\n\nconst data = $input.first().json;\n\n// Define normal operating ranges (from industry standards)\nconst thresholds = {\n    temperature: { min: 60, max: 90, warning: 85, critical: 95 },\n    vibration: { min: 0, max: 0.5, warning: 0.4, critical: 0.7 },\n    speed: { min: 900, max: 1500, warning: 950, critical: 850 },\n    cycleTime: { min: 2.0, max: 4.5, warning: 4.0, critical: 4.5 },\n    defectRate: { min: 0, max: 0.05, warning: 0.04, critical: 0.07 }\n};\n\n// Calculate individual anomaly scores\nlet anomalies = [];\nlet totalAnomalyScore = 0;\n\n// Check temperature\nif (data.temperature > thresholds.temperature.critical) {\n    anomalies.push({ parameter: \"temperature\", severity: 3, value: data.temperature, limit: thresholds.temperature.critical });\n    totalAnomalyScore += 0.35;\n} else if (data.temperature > thresholds.temperature.warning) {\n    anomalies.push({ parameter: \"temperature\", severity: 2, value: data.temperature, limit: thresholds.temperature.warning });\n    totalAnomalyScore += 0.2;\n}\n\n// Check vibration\nif (data.vibration > thresholds.vibration.critical) {\n    anomalies.push({ parameter: \"vibration\", severity: 3, value: data.vibration, limit: thresholds.vibration.critical });\n    totalAnomalyScore += 0.35;\n} else if (data.vibration > thresholds.vibration.warning) {\n    anomalies.push({ parameter: \"vibration\", severity: 2, value: data.vibration, limit: thresholds.vibration.warning });\n    totalAnomalyScore += 0.2;\n}\n\n// Check speed\nif (data.speed < thresholds.speed.critical || data.speed > thresholds.speed.critical + 400) {\n    anomalies.push({ parameter: \"speed\", severity: 3, value: data.speed, limit: `${thresholds.speed.critical}-${thresholds.speed.max}` });\n    totalAnomalyScore += 0.3;\n} else if (data.speed < thresholds.speed.warning || data.speed > thresholds.speed.max) {\n    anomalies.push({ parameter: \"speed\", severity: 2, value: data.speed, limit: `${thresholds.speed.warning}-${thresholds.speed.max}` });\n    totalAnomalyScore += 0.15;\n}\n\n// Check defect rate\nif (data.defectRate > thresholds.defectRate.critical) {\n    anomalies.push({ parameter: \"defectRate\", severity: 3, value: data.defectRate, limit: thresholds.defectRate.critical });\n    totalAnomalyScore += 0.35;\n} else if (data.defectRate > thresholds.defectRate.warning) {\n    anomalies.push({ parameter: \"defectRate\", severity: 2, value: data.defectRate, limit: thresholds.defectRate.warning });\n    totalAnomalyScore += 0.2;\n}\n\n// Calculate final anomaly score (0-1)\nconst anomalyScore = Math.min(1, totalAnomalyScore);\n\n// Determine status\nlet status = \"NORMAL\";\nlet severity = 0;\n\nif (anomalyScore >= 0.7) {\n    status = \"CRITICAL\";\n    severity = 3;\n} else if (anomalyScore >= 0.4) {\n    status = \"WARNING\";\n    severity = 2;\n} else if (anomalyScore >= 0.2) {\n    status = \"CAUTION\";\n    severity = 1;\n}\n\n// Create anomaly report\ndata.anomaly = {\n    score: parseFloat(anomalyScore.toFixed(3)),\n    status: status,\n    severity: severity,\n    detected_anomalies: anomalies,\n    count: anomalies.length,\n    timestamp: new Date().toISOString()\n};\n\n// Also keep the original data flag for compatibility\ndata.isAnomaly = anomalyScore >= 0.2;\n\nreturn [{ json: data }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [624, 0],
+      "id": "47f5112e-82d6-43d0-bcf2-0a162dc7e192",
+      "name": "Anomaly Detection"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Alert & Logging Node with AI Diagnosis (SAFE VERSION)\nconst data = $input.first().json;\n\n// SAFETY CHECK: Make sure anomaly exists\nif (!data.anomaly) {\n    console.log(\"⚠️ No anomaly data found - check previous nodes\");\n    return [{ json: data }];\n}\n\n// Check if there's an anomaly\nif (data.anomaly.status && data.anomaly.status !== \"NORMAL\") {\n    // Print pretty alert to console\n    console.log(\"\\n\" + \"=\".repeat(60));\n    console.log(`🚨🚨 ALERT DETECTED 🚨🚨`);\n    console.log(\"=\".repeat(60));\n    console.log(`⚠️ Status: ${data.anomaly.status || \"UNKNOWN\"}`);\n    console.log(`📊 Anomaly Score: ${data.anomaly.score || \"N/A\"}`);\n    console.log(`🕐 Time: ${new Date().toISOString()}`);\n    \n    // Show which parameters are problematic\n    if (data.anomaly.detected_anomalies && data.anomaly.detected_anomalies.length > 0) {\n        console.log(`📈 Problem Parameters: ${data.anomaly.detected_anomalies.map(a => a.parameter).join(\", \")}`);\n    }\n    \n    // Show current readings\n    console.log(`\\n📊 CURRENT READINGS:`);\n    console.log(`   🌡️ Temperature: ${data.temperature || \"N/A\"}°C`);\n    console.log(`   📳 Vibration: ${data.vibration || \"N/A\"}`);\n    console.log(`   ⚙️ Speed: ${data.speed ? Math.round(data.speed) : \"N/A\"} RPM`);\n    console.log(`   📉 Defect Rate: ${data.defectRate ? (data.defectRate * 100).toFixed(1) : \"N/A\"}%`);\n    \n    // ========================================\n    // AI DIAGNOSIS (from Groq LLM)\n    // ========================================\n    if (data.aiDiagnosis && data.aiDiagnosis.text) {\n        console.log(`\\n🤖 AI DIAGNOSIS (Llama 3.3 70B):`);\n        console.log(`   ${data.aiDiagnosis.text.replace(/\\n/g, '\\n   ')}`);\n        console.log(`   🕐 AI Response Time: ${data.aiDiagnosis.timestamp || \"N/A\"}`);\n    } else {\n        console.log(`\\n🤖 AI DIAGNOSIS: Not available yet - check Groq node`);\n    }\n    \n    // ========================================\n    // FALLBACK: Rule-based diagnosis (if available)\n    // ========================================\n    if (data.diagnosis && !data.aiDiagnosis) {\n        console.log(`\\n🔧 RULE-BASED DIAGNOSIS (Fallback):`);\n        console.log(`   Root Cause: ${data.diagnosis.rootCause || \"Unknown\"}`);\n        console.log(`   Confidence: ${data.diagnosis.confidence ? (data.diagnosis.confidence * 100) : \"N/A\"}%`);\n        console.log(`   Priority: ${data.diagnosis.priority || \"N/A\"}`);\n        console.log(`   Action: ${data.diagnosis.recommendedAction || \"None\"}`);\n    }\n    \n    console.log(\"\\n\" + \"=\".repeat(60) + \"\\n\");\n    \n    // Add alert flags to data\n    data.alertTriggered = true;\n    data.alertTime = new Date().toISOString();\n    \n} else {\n    // Normal operation - quiet log\n    console.log(`✅ NORMAL - ${new Date().toISOString().substring(11, 19)} | Temp: ${data.temperature || \"N/A\"}°C | Vib: ${data.vibration || \"N/A\"} | Speed: ${data.speed ? Math.round(data.speed) : \"N/A\"} | Defect: ${data.defectRate ? (data.defectRate * 100).toFixed(1) : \"N/A\"}%`);\n    data.alertTriggered = false;\n}\n\n// Add summary for easy viewing\nif (data.anomaly && data.anomaly.status) {\n    data.alertSummary = data.anomaly.status !== \"NORMAL\" \n        ? `[${data.anomaly.status}] Score: ${data.anomaly.score || \"N/A\"} | AI: ${data.aiDiagnosis?.text?.substring(0, 100) || \"No AI diagnosis\"}...`\n        : \"Normal operation\";\n} else {\n    data.alertSummary = \"No anomaly data\";\n}\n\nreturn [{ json: data }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1344, 0],
+      "id": "efb5eb3d-91fa-4f9a-8af3-5c4a913bf786",
+      "name": "Alert"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process AI response and merge it with original metrics from Anomaly Detection\nconst groqOutput = $input.first().json;\n\n// Pull the matching item emitted by the Anomaly Detection node in this execution\nconst sourceItems = $items('Anomaly Detection', 0, $runIndex) || [];\nconst sourceData = sourceItems.length > 0 ? sourceItems[0].json : {};\n\n// Start from sourceData so anomaly score/status and sensor values are preserved\nconst outputData = { ...sourceData };\n\nif (groqOutput.choices && groqOutput.choices[0] && groqOutput.choices[0].message) {\n    outputData.aiDiagnosis = {\n        text: groqOutput.choices[0].message.content,\n        model: groqOutput.model || 'llama-3.3-70b-versatile',\n        timestamp: new Date().toISOString(),\n        usage: groqOutput.usage || null\n    };\n    console.log('🤖 AI diagnosis merged with anomaly data');\n} else {\n    outputData.aiDiagnosis = {\n        text: 'AI diagnosis unavailable',\n        error: 'No response from Groq'\n    };\n    console.log('⚠️ No AI response found');\n}\n\nreturn [{ json: outputData }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1040, 0],
+      "id": "d8339570-ff8d-47aa-9fe2-cb5a43898aa5",
+      "name": "extract"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are an industrial AI diagnostic expert. Be concise.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"={{ 'Analyze this factory anomaly. Temperature ' + $json.temperature + ' degrees, vibration ' + $json.vibration + ', speed ' + $json.speed + ' RPM, defect rate ' + ($json.defectRate * 100).toFixed(1) + ' percent. Provide root cause and action.' }}\"\n    }\n  ],\n  \"temperature\": 0.7,\n  \"max_tokens\": 200\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [832, 0],
+      "id": "7dff925b-73cb-4233-a5ff-e9b4a806275d",
+      "name": "HTTP Groq",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "t6fHmDG8B0VY8QyV",
+          "name": "Bearer Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build dashboard payload from structured fields (no AI text parsing)\nconst data = $input.first().json;\n\nconst anomalyStatus = data.anomaly?.status || 'NORMAL';\nconst anomalyScore = data.anomaly?.score != null ? data.anomaly.score : 0;\nconst aiText = data.aiDiagnosis?.text || 'No AI diagnosis';\n\nconst realData = {\n    timestamp: data.timestamp || new Date().toISOString(),\n    temperature: data.temperature != null ? data.temperature : 75,\n    vibration: data.vibration != null ? data.vibration : 0.2,\n    speed: data.speed != null ? data.speed : 1200,\n    defectRate: data.defectRate != null ? data.defectRate : 0.02,\n    anomaly_status: anomalyStatus,\n    anomaly_score: anomalyScore,\n    ai_text: aiText\n};\n\nconsole.log('📊 Dashboard payload:', {\n    score: realData.anomaly_score,\n    status: realData.anomaly_status,\n    temp: realData.temperature\n});\n\nreturn [{ json: realData }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1552, 0],
+      "id": "e4b144e5-88e7-4176-a7d4-208676b8d876",
+      "name": "format the data"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://dashboard:5000/api/data",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  timestamp: $json.timestamp || new Date().toISOString(),\n  temperature: $json.temperature != null ? $json.temperature : 80,\n  vibration: $json.vibration != null ? $json.vibration : 0.2,\n  speed: $json.speed != null ? $json.speed : 1200,\n  defectRate: $json.defectRate != null ? $json.defectRate : 0.02,\n  anomaly: {\n    status: $json.anomaly_status || 'NORMAL',\n    score: $json.anomaly_score != null ? $json.anomaly_score : 0\n  },\n  aiDiagnosis: {\n    text: $json.ai_text || 'No AI diagnosis'\n  }\n} }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1760, 0],
+      "id": "857b5a7d-20e5-4967-8ebe-3440bd3ff439",
+      "name": "HTTP Request"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "sensors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "sensors": {
+      "main": [
+        [
+          {
+            "node": "clean data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "clean data": {
+      "main": [
+        [
+          {
+            "node": "Anomaly Detection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anomaly Detection": {
+      "main": [
+        [
+          {
+            "node": "HTTP Groq",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "extract": {
+      "main": [
+        [
+          {
+            "node": "Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Groq": {
+      "main": [
+        [
+          {
+            "node": "extract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert": {
+      "main": [
+        [
+          {
+            "node": "format the data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "format the data": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "c690ec6e-8e25-40f3-b452-5b8e64a4ef69",
+  "meta": {
+    "instanceId": "2515742b621969b21be54ccf8848cd742beb657344bf77b8d7b570be2b7c7110"
+  },
+  "id": "JJ16gBsD64igjh9m",
+  "tags": []
+}
